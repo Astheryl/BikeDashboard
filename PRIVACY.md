@@ -62,4 +62,4 @@ If this policy changes, the new version will be posted here with a new date.
 
 ## Contact
 
-Questions? Open an issue at https://github.com/Portalception/BikeDashboard/issues.
+Questions? Open an issue at https://github.com/Astheryl/BikeDashboard/issues.

@@ -13,11 +13,11 @@ doesn't even ask for internet access. Your data only leaves the device when you 
 
 ## Download
 
-Get the latest APK from [Releases](https://github.com/Portalception/BikeDashboard/releases/latest).
+Get the latest APK from [Releases](https://github.com/Astheryl/BikeDashboard/releases/latest).
 
 | Version | File | Virus scan | SHA-256 |
 |---|---|---|---|
-| 1.0.5 | [BikeDashboard-1.0.5.apk](https://github.com/Portalception/BikeDashboard/releases/download/v1.0.5/BikeDashboard-1.0.5.apk) | [VirusTotal: 0/67 clean](https://www.virustotal.com/gui/file/1d3f79faf6a8c337643e7b64cdd0934803e40b576ead7d51bfd86096d3504a18) | `1d3f79faf6a8c337643e7b64cdd0934803e40b576ead7d51bfd86096d3504a18` |
+| 1.0.5 | [BikeDashboard-1.0.5.apk](https://github.com/Astheryl/BikeDashboard/releases/download/v1.0.5/BikeDashboard-1.0.5.apk) | [VirusTotal: 0/67 clean](https://www.virustotal.com/gui/file/1d3f79faf6a8c337643e7b64cdd0934803e40b576ead7d51bfd86096d3504a18) | `1d3f79faf6a8c337643e7b64cdd0934803e40b576ead7d51bfd86096d3504a18` |
 
 To install, open the APK on your phone and allow installing from that source when Android asks. To check
 your download matches, compare its SHA-256 with the one above.

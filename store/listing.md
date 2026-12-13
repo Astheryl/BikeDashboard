@@ -50,7 +50,7 @@ FREE, LIGHT AND PRIVATE
 • Everything stays on your phone. Back up to a file whenever you like, and restore it on a new phone.
 • Coming from a spreadsheet? Import your old fuel and servicing records.
 
-Bike Dashboard is open source: https://github.com/Portalception/BikeDashboard
+Bike Dashboard is open source: https://github.com/Astheryl/BikeDashboard
 
 ## Category
 
@@ -71,7 +71,7 @@ screenshots no taller than 2:1). The originals next to this file are the source 
 
 ## App content answers
 
-- Privacy policy: https://github.com/Portalception/BikeDashboard/blob/master/PRIVACY.md
+- Privacy policy: https://github.com/Astheryl/BikeDashboard/blob/master/PRIVACY.md
 - Ads: No
 - Data safety: No data collected, no data shared
 - Content rating: answer No to everything (expected rating: Everyone / PEGI 3)
