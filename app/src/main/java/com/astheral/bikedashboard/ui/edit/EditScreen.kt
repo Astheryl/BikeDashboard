@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +73,7 @@ import com.astheral.bikedashboard.ui.components.GroupCard
 import com.astheral.bikedashboard.ui.components.GroupDivider
 import com.astheral.bikedashboard.ui.components.NumberFont
 import com.astheral.bikedashboard.ui.components.PillShape
+import com.astheral.bikedashboard.ui.components.PillTabs
 import com.astheral.bikedashboard.ui.components.TileShape
 import com.astheral.bikedashboard.ui.components.outline
 import com.astheral.bikedashboard.ui.km
@@ -184,15 +186,32 @@ private fun StepCard(step: Step, state: EditState, vm: EditViewModel) {
             quick = state.commonRmPaid.map { "RM ${trim(it)}" to trim(it) },
             onChange = { v -> vm.edit { it.copy(rmPaid = v) } }, onNext = vm::next,
         )
-        Step.RATE -> NumberCard(
-            part = if (mixed) "Malaysia Part" else null,
-            question = "What's the exchange rate?",
-            hint = if (state.rateFromLast && state.isNew) "Your last rate is filled in. Change it if your bank's rate is different today."
-            else "Ringgit per Singapore dollar, as your bank converted it.",
-            value = form.rate, suffix = "RM per S$1", error = state.error,
-            onChange = { v -> vm.edit { it.copy(rate = v) } }, onNext = vm::next,
-            selectAll = true,
-        )
+        Step.RATE -> if (form.rateFromSgd) {
+            // key() starts a fresh answer box when switching modes, so the box shows the right value.
+            key(true) {
+                NumberCard(
+                    part = if (mixed) "Malaysia Part" else null,
+                    question = "How much SGD were you charged?",
+                    hint = sgdChargedHint(parseNumber(form.rmPaid), form.effectiveRate),
+                    value = form.sgdCharged, prefix = "S$", error = state.error,
+                    onChange = { v -> vm.edit { it.copy(sgdCharged = v) } }, onNext = vm::next,
+                    extra = { RateModeTabs(form, vm) },
+                )
+            }
+        } else {
+            key(false) {
+                NumberCard(
+                    part = if (mixed) "Malaysia Part" else null,
+                    question = "What's the exchange rate?",
+                    hint = if (state.rateFromLast && state.isNew) "Your last rate is filled in. Change it if your bank's rate is different today."
+                    else "Ringgit per Singapore dollar, as your bank converted it.",
+                    value = form.rate, suffix = "RM per S$1", error = state.error,
+                    onChange = { v -> vm.edit { it.copy(rate = v) } }, onNext = vm::next,
+                    selectAll = true,
+                    extra = { RateModeTabs(form, vm) },
+                )
+            }
+        }
         Step.RM_CHARGED -> NumberCard(
             part = if (mixed) "Malaysia Part" else null,
             question = "How much did the pump charge?",
@@ -269,6 +288,24 @@ private fun StepCard(step: Step, state: EditState, vm: EditViewModel) {
         Step.FUEL_LEFT -> FuelLeftCard(state, vm)
         Step.REVIEW -> ReviewCard(state, vm)
     }
+}
+
+/** Under "How much SGD were you charged?": the rate that works out to, from the RM you paid. */
+private fun sgdChargedHint(rmPaid: Double?, rate: Double?): String = when {
+    rmPaid == null || rmPaid <= 0 -> "Fill in the RM you paid first, so the rate can be worked out."
+    rate != null -> "For RM ${trim(rmPaid)}. That's a rate of ${String.format(Locale.ENGLISH, "%.4f", rate)} RM per S$1."
+    else -> "What your bank or card charged in SGD for the RM ${trim(rmPaid)} you paid."
+}
+
+/** Choose between typing the rate or what you were charged in SGD. The choice is remembered. */
+@Composable
+private fun RateModeTabs(form: FillUpForm, vm: EditViewModel) {
+    Spacer(Modifier.height(16.dp))
+    PillTabs(
+        options = listOf(null to "Type the rate", null to "SGD charged"),
+        selected = if (form.rateFromSgd) 1 else 0,
+        onSelect = { vm.setRateFromSgd(it == 1) },
+    )
 }
 
 /**
@@ -452,9 +489,9 @@ private fun WhereCard(state: EditState, vm: EditViewModel) {
 private fun BrandAndGrade(form: FillUpForm, vm: EditViewModel) {
     val brands = brandsFor(form.country)
     PickMenu("Brand", "Optional. Which petrol station you used.", form.brand, brands.main, brands.others) { b ->
-        vm.edit { it.withBrand(b) }
+        vm.edit { it.copy(brand = b) }
     }
-    PickMenu("Grade", "Optional. Which fuel you pumped.", form.grade, gradesFor(form.country, form.brand), emptyList()) { g ->
+    PickMenu("Grade", "Optional. Which fuel you pumped.", form.grade, gradesFor(form.country), emptyList()) { g ->
         vm.edit { it.copy(grade = g) }
     }
 }
@@ -727,7 +764,7 @@ private fun label(step: Step, form: FillUpForm): String {
     val mixed = form.country == Country.MIXED && !form.legacyMixed
     return when (step) {
         Step.RM_PAID -> "RM Paid"
-        Step.RATE -> "Rate"
+        Step.RATE -> if (form.rateFromSgd) "SGD Charged" else "Rate"
         Step.RM_CHARGED -> "Pump Charged"
         Step.MY_LITRES -> if (mixed) "Litres in MY" else "Litres"
         Step.LEGACY_MY_COST -> "Cost"
@@ -747,7 +784,9 @@ private fun answer(step: Step, form: FillUpForm): String? {
     fun or(text: String, show: (String) -> String) = if (text.isBlank()) "—" else show(text)
     return when (step) {
         Step.RM_PAID -> or(form.rmPaid) { "RM $it" }
-        Step.RATE -> or(form.rate) { it }
+        Step.RATE -> if (form.rateFromSgd) {
+            or(form.sgdCharged) { sgd -> "S$$sgd" + (form.effectiveRate?.let { " (${String.format(Locale.ENGLISH, "%.4f", it)})" } ?: "") }
+        } else or(form.rate) { it }
         Step.RM_CHARGED -> or(form.rmCharged) { "RM $it" }
         Step.MY_LITRES -> or(form.myLitres) { "$it L" }
         Step.LEGACY_MY_COST -> or(form.legacyMyCost) { "S$$it" }

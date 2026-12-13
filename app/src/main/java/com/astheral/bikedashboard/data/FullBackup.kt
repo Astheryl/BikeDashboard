@@ -164,7 +164,7 @@ interface BackupDao {
         clearProfiles()
         insertProfiles(bikes.map { it.profile })
         insertDetails(bikes.mapNotNull { b -> b.details?.copy(profileId = b.profile.id) })
-        insertFillUps(bikes.flatMap { b -> b.fillUps.map { it.copy(id = 0, profileId = b.profile.id) } })
+        insertFillUps(bikes.flatMap { b -> b.fillUps.map { it.copy(id = 0, profileId = b.profile.id).withStandardGrade() } })
         insertServices(bikes.flatMap { b -> b.services.map { it.copy(id = 0, profileId = b.profile.id) } })
         insertIntervals(bikes.flatMap { b -> b.intervals.map { it.copy(profileId = b.profile.id) } })
     }

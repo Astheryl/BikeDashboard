@@ -11,6 +11,7 @@ import com.astheral.bikedashboard.data.DEFAULT_TANK_LITRES
 import com.astheral.bikedashboard.data.FillUp
 import com.astheral.bikedashboard.data.Profile
 import com.astheral.bikedashboard.data.Profiles
+import com.astheral.bikedashboard.data.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,7 @@ data class EditState(
 class EditViewModel(application: Application, private val fillUpId: Long) : AndroidViewModel(application) {
     private val dao = AppDatabase.get(application).fillUpDao()
     private val profiles = Profiles.get(application)
+    private val settings = Settings.get(application)
     private var profile: Profile? = null
     private var base: FillUp? = null
     private var others: List<FillUp> = emptyList()
@@ -75,13 +77,14 @@ class EditViewModel(application: Application, private val fillUpId: Long) : Andr
             others = all.filter { it.id != fillUpId }
             base = existing
             val form = if (existing != null) {
-                FillUpForm.from(existing)
+                FillUpForm.from(existing).copy(rateFromSgd = settings.rateFromSgd.value)
             } else {
                 // New fill-up: today, same country as last time, last exchange rate.
                 FillUpForm(
                     date = LocalDate.now(),
                     country = all.lastOrNull()?.country?.takeIf { it != Country.MIXED } ?: Country.MY,
                     rate = FillUpForm.rateText(dao.latestRmPerSgd()),
+                    rateFromSgd = settings.rateFromSgd.value,
                 )
             }
             _state.value = refresh(
@@ -100,6 +103,12 @@ class EditViewModel(application: Application, private val fillUpId: Long) : Andr
     }
 
     fun edit(change: (FillUpForm) -> FillUpForm) = _state.update { refresh(it.copy(form = change(it.form), error = null)) }
+
+    /** Switches how the rate is entered, and remembers it for next time. */
+    fun setRateFromSgd(on: Boolean) {
+        settings.setRateFromSgd(on)
+        edit { it.withRateFromSgd(on) }
+    }
 
     /** Picks where you filled up and moves straight on, since that's all the card asks. */
     fun chooseCountry(country: Country) {
@@ -161,11 +170,18 @@ class EditViewModel(application: Application, private val fillUpId: Long) : Andr
         )
     }
 
-    private fun previousFor(form: FillUpForm) =
-        others.filter { it.date <= form.date }.maxWithOrNull(compareBy({ it.date }, { it.odometerKm }))
+    /**
+     * The fill-up before this one. Before the odometer is typed, that's the latest on or before
+     * the date; after, a same-day fill-up only counts if its odometer is lower.
+     */
+    private fun previousFor(form: FillUpForm): FillUp? {
+        val odometer = form.odometer.trim().toIntOrNull()
+        return others.filter { if (odometer == null) it.date <= form.date else comesBefore(it, form.date, odometer) }
+            .maxWithOrNull(compareBy({ it.date }, { it.odometerKm }))
+    }
 
     private fun preview(form: FillUpForm, fill: FillUp?): FormPreview {
-        val rate = parseNumber(form.rate)
+        val rate = form.effectiveRate
         val charged = parseNumber(form.rmCharged)
         val myCost = if (rate != null && rate > 0 && charged != null) charged / rate else null
         val odometer = form.odometer.trim().toIntOrNull()

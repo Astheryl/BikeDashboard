@@ -2,6 +2,7 @@ package com.astheral.bikedashboard.ui.edit
 
 import com.astheral.bikedashboard.data.Country
 import com.astheral.bikedashboard.data.FillUp
+import com.astheral.bikedashboard.data.standardGrade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -162,10 +163,18 @@ class FillUpFormTest {
     }
 
     @Test
-    fun sameDayFillUpCountsAsPrevious() {
-        val earlierToday = previous.copy(date = today, odometerKm = 164250)
-        val w = warningsFor(ok(myForm.copy(odometer = "164000")), listOf(previous, earlierToday), today)
-        assertTrue(w.any { "164250 km on 7 Oct 2026" in it })
+    fun sameDayFillUpWithLowerOdometerCountsAsPrevious() {
+        val earlierToday = previous.copy(id = 9, date = today, odometerKm = 164000, myLitres = 3.0)
+        val w = warningsFor(ok(myForm.copy(odometer = "164200")), listOf(previous, earlierToday), today)
+        assertTrue(w.none { "isn't higher" in it || "higher than the next" in it })
+    }
+
+    @Test
+    fun firstOfTwoFillUpsOnOneDayHasNoOdometerWarning() {
+        // Editing the morning fill-up when an afternoon one is already saved.
+        val laterToday = previous.copy(id = 9, date = today, odometerKm = 164450, myLitres = 10.0)
+        val w = warningsFor(ok(myForm.copy(odometer = "164200")), listOf(previous, laterToday), today)
+        assertEquals(emptyList<String>(), w)
     }
 
     @Test
@@ -284,36 +293,66 @@ class FillUpFormTest {
 
     @Test
     fun brandAndGradeAreSavedInBothCountries() {
-        val sg = (sgForm("24.60").copy(brand = "Shell", grade = "V-Power").toFillUp(null) as FormResult.Ok).fillUp
+        val sg = ok(sgForm("24.60").copy(brand = "Shell", grade = "RON 98"))
         assertEquals("Shell", sg.brand)
-        assertEquals("V-Power", sg.fuelGrade)
-        assertEquals("V-Power", FillUpForm.from(sg).grade)
-        val my = (myForm.copy(brand = "Petronas", grade = "Primax 97").toFillUp(null) as FormResult.Ok).fillUp
+        assertEquals("RON 98", sg.fuelGrade)
+        assertEquals("RON 98", FillUpForm.from(sg).grade)
+        val my = ok(myForm.copy(brand = "Petronas", grade = "RON 97"))
         assertEquals("Petronas", my.brand)
-        assertEquals("Primax 97", my.fuelGrade)
+        assertEquals("RON 97", my.fuelGrade)
     }
 
     @Test
-    fun changingBrandClearsAGradeItDoesNotSell() {
-        val form = sgForm("24.60").copy(brand = "Esso", grade = "Synergy 92")
-        assertEquals("", form.withBrand("Shell").grade)
-        assertEquals("RON 95", form.copy(brand = "", grade = "RON 95").withBrand("Sinopec").grade)
+    fun gradesAreThePlainRonNumbersWithoutDiesel() {
+        assertEquals(listOf("RON 92", "RON 95", "RON 98"), gradesFor(Country.SG))
+        assertEquals(listOf("RON 95", "RON 97", "RON 100"), gradesFor(Country.MY))
+        assertTrue(brandsFor(Country.MY).all.contains("Petronas"))
     }
 
     @Test
-    fun changingCountryKeepsOnlyABrandSoldThere() {
-        val shell = sgForm("24.60").copy(brand = "Shell", grade = "FuelSave 95")
-        val inMy = shell.withCountry(Country.MY)
-        assertEquals("Shell", inMy.brand)
-        assertEquals("FuelSave 95", inMy.grade)
+    fun oldGradeNamesBecomeRonNumbers() {
+        assertEquals("RON 98", standardGrade(Country.SG, "V-Power"))
+        assertEquals("RON 97", standardGrade(Country.MY, "V-Power 97"))
+        assertEquals("RON 97", standardGrade(Country.MY, "Primax 97"))
+        assertEquals("RON 92", standardGrade(Country.SG, "Synergy 92"))
+        assertEquals("RON 100", standardGrade(Country.MY, "Blaze 100"))
+        assertEquals("RON 98", standardGrade(Country.SG, "Premium"))
+        assertEquals("RON 95", FillUpForm.from(previous.copy(fuelGrade = "FuelSave 95")).grade)
+        assertNull(standardGrade(Country.SG, " "))
+    }
+
+    @Test
+    fun changingCountryKeepsOnlyABrandAndGradeSoldThere() {
+        val shell = sgForm("24.60").copy(brand = "Shell", grade = "RON 95").withCountry(Country.MY)
+        assertEquals("Shell", shell.brand)
+        assertEquals("RON 95", shell.grade)
         val spc = sgForm("24.60").copy(brand = "SPC", grade = "RON 92").withCountry(Country.MY)
         assertEquals("", spc.brand)
         assertEquals("", spc.grade)
     }
 
+    // --- Rate from the SGD charged ---
+
     @Test
-    fun shellSingaporeHasNo92() {
-        assertTrue(gradesFor(Country.SG, "Shell").none { "92" in it })
-        assertTrue(brandsFor(Country.MY).all.contains("Petronas"))
+    fun rateIsWorkedOutFromSgdCharged() {
+        val fill = ok(myForm.copy(rate = "", rateFromSgd = true, sgdCharged = "20"))
+        assertEquals(3.5, fill.rmPerSgd!!, 1e-9)
+        assertEquals(64.0 / 3.5, fill.myCostSgd!!, 1e-9)
+    }
+
+    @Test
+    fun sgdChargedNeedsRmPaid() {
+        val e = errors(myForm.copy(rmPaid = "", rateFromSgd = true, sgdCharged = "20"))
+        assertEquals("Required", e[Field.RM_PAID])
+        assertEquals("Required", errors(myForm.copy(rateFromSgd = true))[Field.SGD_CHARGED])
+    }
+
+    @Test
+    fun switchingRateModeCarriesTheAnswerAcross() {
+        val toSgd = myForm.withRateFromSgd(true)
+        assertEquals("21.88", toSgd.sgdCharged)
+        val back = toSgd.copy(sgdCharged = "20").withRateFromSgd(false)
+        assertEquals("3.5", back.rate)
+        assertEquals("20", FillUpForm.from(ok(myForm.copy(rate = "3.5"))).sgdCharged)
     }
 }

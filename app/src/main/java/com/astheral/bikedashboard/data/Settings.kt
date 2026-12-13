@@ -107,6 +107,19 @@ class Settings private constructor(context: Context) {
         _greetings.value = on
     }
 
+    private val _rateFromSgd = MutableStateFlow(prefs.getBoolean(KEY_RATE_FROM_SGD, false))
+
+    /**
+     * For Malaysian fill-ups: type what the bank charged in SGD and work the rate out, instead of
+     * typing the rate. Remembers the last choice on the rate card.
+     */
+    val rateFromSgd: StateFlow<Boolean> = _rateFromSgd.asStateFlow()
+
+    fun setRateFromSgd(on: Boolean) {
+        prefs.edit().putBoolean(KEY_RATE_FROM_SGD, on).apply()
+        _rateFromSgd.value = on
+    }
+
     private val _units = MutableStateFlow(loadUnits())
 
     /** The unit picked for each number on the dashboard; tap a tile to change it. */
@@ -409,6 +422,7 @@ class Settings private constructor(context: Context) {
         _ideasUnlocked.value = prefs.getBoolean(KEY_IDEAS_UNLOCKED, false)
         _legacyIconUnlocked.value = prefs.getBoolean(KEY_LEGACY_ICON_UNLOCKED, false)
         _greetings.value = prefs.getBoolean(KEY_GREETINGS, true)
+        _rateFromSgd.value = prefs.getBoolean(KEY_RATE_FROM_SGD, false)
         _units.value = loadUnits()
         _dashboardCards.value = CardLayout.parse(prefs.getString(KEY_DASHBOARD_CARDS, null))
         _dashboardCardsTipSeen.value = prefs.getBoolean(KEY_DASHBOARD_CARDS_TIP_SEEN, false)
@@ -434,6 +448,7 @@ class Settings private constructor(context: Context) {
         private const val KEY_IDEAS_UNLOCKED = "ideas_unlocked"
         private const val KEY_LEGACY_ICON_UNLOCKED = "legacy_icon_unlocked"
         private const val KEY_GREETINGS = "greetings"
+        private const val KEY_RATE_FROM_SGD = "rate_from_sgd"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_PURE_BLACK = "pure_black"
         private const val KEY_WALLPAPER = "wallpaper_colors"

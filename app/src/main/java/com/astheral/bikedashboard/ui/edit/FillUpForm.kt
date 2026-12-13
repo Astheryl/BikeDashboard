@@ -7,13 +7,14 @@ import com.astheral.bikedashboard.calc.totalLitres
 import com.astheral.bikedashboard.data.Country
 import com.astheral.bikedashboard.data.DEFAULT_TANK_LITRES
 import com.astheral.bikedashboard.data.FillUp
+import com.astheral.bikedashboard.data.standardGrade
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class Field {
-    ODOMETER, SG_LITRES, SG_COST, SG_BEFORE_DISCOUNT, MY_LITRES, RM_PAID, RATE, RM_CHARGED,
+    ODOMETER, SG_LITRES, SG_COST, SG_BEFORE_DISCOUNT, MY_LITRES, RM_PAID, RATE, SGD_CHARGED, RM_CHARGED,
     LEGACY_MY_COST, UNSPLIT_LITRES, UNSPLIT_COST, BARS_LEFT, RESERVE_KM,
 }
 
@@ -36,6 +37,10 @@ data class FillUpForm(
     val myLitres: String = "",
     val rmPaid: String = "",
     val rate: String = "",
+    /** What your bank charged in SGD for the RM paid, when the rate is worked out from it. */
+    val sgdCharged: String = "",
+    /** Work the rate out from [rmPaid] ÷ [sgdCharged] instead of typing it. Remembered in Settings. */
+    val rateFromSgd: Boolean = false,
     val rmCharged: String = "",
     val noSpecialTrip: Boolean = false,
     /** Filled to full. A partial fill's economy is worked out at the next full tank. */
@@ -60,15 +65,35 @@ data class FillUpForm(
     /** Switching country turns an old-style fill-up into a normal one. */
     fun withCountry(new: Country): FillUpForm {
         if (new == country) return this
-        // A brand sold in both countries (Shell, Caltex) is kept; its grade is kept only if the new country has it.
+        // A brand sold in both countries (Shell, Caltex) is kept; the grade only if the new country sells it.
         val newBrand = brand.takeIf { it in brandsFor(new).all }.orEmpty()
-        val newGrade = grade.takeIf { it in gradesFor(new, newBrand) }.orEmpty()
+        val newGrade = grade.takeIf { it in gradesFor(new) }.orEmpty()
         return copy(country = new, legacyMy = false, legacyMixed = false, brand = newBrand, grade = newGrade)
     }
 
-    /** Picks a brand; a grade the new brand doesn't sell is cleared. */
-    fun withBrand(new: String): FillUpForm =
-        copy(brand = new, grade = grade.takeIf { it in gradesFor(country, new) }.orEmpty())
+    /**
+     * Switches between typing the rate and typing what the bank charged in SGD, carrying the
+     * answer across when it can be worked out from the other one.
+     */
+    fun withRateFromSgd(on: Boolean): FillUpForm {
+        if (on == rateFromSgd) return this
+        val paid = parseNumber(rmPaid)?.takeIf { it > 0 }
+        return if (on) {
+            val r = parseNumber(rate)?.takeIf { it > 0 }
+            copy(rateFromSgd = true, sgdCharged = sgdCharged.ifBlank { if (paid != null && r != null) money(paid / r) else "" })
+        } else {
+            val sgd = parseNumber(sgdCharged)?.takeIf { it > 0 }
+            copy(rateFromSgd = false, rate = if (paid != null && sgd != null) rateText(paid / sgd) else rate)
+        }
+    }
+
+    /** The rate as typed, or worked out from RM paid ÷ SGD charged. Null until it can be. */
+    val effectiveRate: Double?
+        get() = if (rateFromSgd) {
+            val paid = parseNumber(rmPaid)
+            val sgd = parseNumber(sgdCharged)
+            if (paid != null && paid > 0 && sgd != null && sgd > 0) paid / sgd else null
+        } else parseNumber(rate)?.takeIf { it > 0 }
 
     companion object {
         fun from(fill: FillUp): FillUpForm {
@@ -85,10 +110,11 @@ data class FillUpForm(
                 rmPaid = text(fill.rmPaid),
                 rate = rateText(fill.rmPerSgd),
                 rmCharged = text(fill.rmCharged),
+                sgdCharged = fill.rmPaid?.let { paid -> fill.rmPerSgd?.takeIf { it > 0 }?.let { money(paid / it) } }.orEmpty(),
                 noSpecialTrip = fill.noSpecialTrip,
                 fullTank = fill.fullTank,
                 brand = fill.brand.orEmpty(),
-                grade = fill.fuelGrade.orEmpty(),
+                grade = standardGrade(fill.country, fill.fuelGrade).orEmpty(),
                 barsLeft = fill.barsLeft?.toString().orEmpty(),
                 reserveKm = text(fill.reserveKm),
                 legacyMy = legacyMy,
@@ -101,6 +127,9 @@ data class FillUpForm(
 
         /** Rates worked out from the spreadsheet have many decimals; 4 is plenty to show. */
         fun rateText(rate: Double?): String = rate?.let { text((it * 10_000).roundToInt() / 10_000.0) }.orEmpty()
+
+        /** An SGD amount to 2 decimals, e.g. "21.35". */
+        fun money(value: Double): String = text(Math.round(value * 100) / 100.0)
 
         private fun text(value: Double?): String = value?.let {
             if (it == Math.rint(it)) it.toLong().toString() else it.toString()
@@ -154,8 +183,17 @@ fun FillUpForm.toFillUp(base: FillUp?): FormResult {
 
     val myLitres = if (hasMyPart) required(Field.MY_LITRES, myLitres) else null
     val newStyleMy = hasMyPart && !(country == Country.MY && legacyMy)
-    val rmPaid = if (newStyleMy) optional(Field.RM_PAID, rmPaid) else null
-    val rate = if (newStyleMy) required(Field.RATE, rate) else null
+    // Working the rate out from the SGD charged needs RM paid; otherwise RM paid is optional.
+    val rmPaid = when {
+        !newStyleMy -> null
+        rateFromSgd -> required(Field.RM_PAID, rmPaid)
+        else -> optional(Field.RM_PAID, rmPaid)
+    }
+    val rate = when {
+        !newStyleMy -> null
+        rateFromSgd -> required(Field.SGD_CHARGED, sgdCharged)?.let { sgd -> rmPaid?.let { it / sgd } }
+        else -> required(Field.RATE, rate)
+    }
     val rmCharged = if (newStyleMy) required(Field.RM_CHARGED, rmCharged) else null
     val legacyMyCost = if (hasMyPart && !newStyleMy) required(Field.LEGACY_MY_COST, legacyMyCost) else null
     val myCost = when {
@@ -210,11 +248,15 @@ data class SegmentBefore(val previousFull: FillUp, val partials: List<FillUp>)
  */
 fun segmentBefore(fill: FillUp, others: List<FillUp>): SegmentBefore? {
     val earlier = others.sortedWith(compareBy({ it.date }, { it.odometerKm }))
-        .filter { it.date < fill.date || (it.date == fill.date && it.odometerKm < fill.odometerKm) }
+        .filter { comesBefore(it, fill.date, fill.odometerKm) }
     val fullIndex = earlier.indexOfLast { it.fullTank }
     if (fullIndex < 0) return null
     return SegmentBefore(earlier[fullIndex], earlier.drop(fullIndex + 1))
 }
+
+/** True when [other] came before a fill-up on [date] at [odometerKm]: an earlier day, or lower km that day. */
+fun comesBefore(other: FillUp, date: LocalDate, odometerKm: Int): Boolean =
+    other.date < date || (other.date == date && other.odometerKm < odometerKm)
 
 /** Extra a full tank can take when you squeeze fuel in, on top of its stated size. */
 const val SQUEEZE_LITRES = 0.5
@@ -226,9 +268,10 @@ const val SQUEEZE_LITRES = 0.5
 fun warningsFor(fill: FillUp, others: List<FillUp>, today: LocalDate, tankLitres: Double = DEFAULT_TANK_LITRES): List<String> {
     val warnings = mutableListOf<String>()
     val sorted = others.sortedWith(compareBy({ it.date }, { it.odometerKm }))
-    // On the same day there may be two fill-ups; the latest one already saved counts as "previous".
-    val previous = sorted.lastOrNull { it.date <= fill.date }
-    val next = sorted.firstOrNull { it.date > fill.date }
+    // Fill-ups on the same day are ordered by odometer, like everywhere else in the app, so the
+    // first of two on one day isn't compared with the second.
+    val previous = sorted.lastOrNull { comesBefore(it, fill.date, fill.odometerKm) }
+    val next = sorted.firstOrNull { it.date > fill.date || (it.date == fill.date && it.odometerKm > fill.odometerKm) }
 
     if (fill.date.isAfter(today)) warnings += "The date is in the future."
     if (others.any { it.date == fill.date && it.odometerKm == fill.odometerKm }) {

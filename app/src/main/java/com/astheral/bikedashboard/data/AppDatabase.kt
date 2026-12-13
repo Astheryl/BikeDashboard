@@ -75,11 +75,12 @@ private object SeedCallback : RoomDatabase.Callback() {
  * version 8 adds the registration date, year, engine size and colour from the log card,
  * version 10 marks partial fill-ups (existing ones are full tanks), version 11 adds the
  * petrol brand to fill-ups (none recorded for existing ones) and version 12 adds the Singapore
- * price before discount (none for existing ones) and version 13 the fuel grade (none for existing ones).
+ * price before discount (none for existing ones) and version 13 the fuel grade (none for existing ones). Version 14 renames
+ * saved grades to the standard "RON 95" form (see [MIGRATION_13_14]).
  */
 @Database(
     entities = [FillUp::class, Profile::class, BikeDetails::class, ServiceRecord::class, ServiceInterval::class, ServiceCategory::class],
-    version = 13,
+    version = 14,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
@@ -115,7 +116,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "bike_dashboard.db",
                 )
-                    .addMigrations(migration1To2(Settings.get(context).legacyTripKm))
+                    .addMigrations(migration1To2(Settings.get(context).legacyTripKm), MIGRATION_13_14)
                     .addCallback(SeedCallback)
                     .build()
                     .also { instance = it }

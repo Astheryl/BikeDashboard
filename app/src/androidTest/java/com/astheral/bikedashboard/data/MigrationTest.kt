@@ -33,7 +33,7 @@ class MigrationTest {
         helper.runMigrationsAndValidate(dbName, 2, true, migration1To2(tripKm = 52.0)).close()
 
         val db = Room.databaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java, dbName)
-            .addMigrations(migration1To2(52.0))
+            .addMigrations(migration1To2(52.0), MIGRATION_13_14)
             .build()
         runBlocking {
             val profile = db.profileDao().getAll().single()
@@ -112,6 +112,25 @@ class MigrationTest {
                 it.moveToFirst()
                 assertEquals(162999, it.getInt(0))
                 assertEquals(1, it.getInt(1))
+            }
+            close()
+        }
+    }
+
+    /** Version 14 renames saved grades to the standard "RON 98" form. */
+    @Test
+    fun version13GradesBecomeRonNumbers() {
+        helper.createDatabase(dbName, 13).apply {
+            execSQL("INSERT INTO fill_ups (id, profileId, date, country, odometerKm, sgLitres, sgCostSgd, noSpecialTrip, fullTank, fuelGrade) VALUES (1, 1, 20354, 'SG', 162999, 9.713, 26.44, 0, 1, 'V-Power')")
+            execSQL("INSERT INTO fill_ups (id, profileId, date, country, odometerKm, myLitres, myCostSgd, noSpecialTrip, fullTank, fuelGrade) VALUES (2, 1, 20355, 'MY', 163100, 9.0, 12.0, 0, 1, 'Primax 97')")
+            execSQL("INSERT INTO fill_ups (id, profileId, date, country, odometerKm, sgLitres, sgCostSgd, noSpecialTrip, fullTank) VALUES (3, 1, 20356, 'SG', 163200, 9.0, 26.0, 0, 1)")
+            close()
+        }
+        helper.runMigrationsAndValidate(dbName, 14, true, MIGRATION_13_14).apply {
+            query("SELECT fuelGrade FROM fill_ups ORDER BY id").use {
+                it.moveToNext(); assertEquals("RON 98", it.getString(0))
+                it.moveToNext(); assertEquals("RON 97", it.getString(0))
+                it.moveToNext(); assertEquals(true, it.isNull(0))
             }
             close()
         }

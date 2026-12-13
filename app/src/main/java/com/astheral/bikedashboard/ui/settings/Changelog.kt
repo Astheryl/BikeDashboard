@@ -10,6 +10,15 @@ data class Release(val version: String, val date: LocalDate, val changes: List<S
 /** Major changes in each version, newest first, as short phrases. Add an entry with every version you share. */
 val CHANGELOG = listOf(
     Release(
+        version = "1.0.6",
+        date = LocalDate.of(2026, 12, 13),
+        changes = listOf(
+            "Two fill-ups on the same day no longer warn that the first one's odometer is wrong",
+            "Malaysia: instead of typing the exchange rate, you can type what your bank charged in SGD and the rate is worked out. Your choice is remembered",
+            "Fuel grades are now the same for every brand: RON 92, 95 and 98 in Singapore, RON 95, 97 and 100 in Malaysia. Grades you already saved are renamed to match",
+        ),
+    ),
+    Release(
         version = "1.0.5",
         date = LocalDate.of(2026, 11, 28),
         changes = listOf(

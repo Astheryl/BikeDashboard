@@ -2,6 +2,7 @@ package com.astheral.bikedashboard.csv
 
 import com.astheral.bikedashboard.data.Country
 import com.astheral.bikedashboard.data.FillUp
+import com.astheral.bikedashboard.data.withStandardGrade
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import kotlin.math.abs
@@ -108,7 +109,7 @@ fun readBackup(text: String): BackupImport {
                 brand = cell(BRAND).takeIf { it.isNotEmpty() },
                 sgBeforeDiscountSgd = decimal(SG_BEFORE_DISCOUNT),
                 fuelGrade = cell(FUEL_GRADE).takeIf { it.isNotEmpty() },
-            )
+            ).withStandardGrade()
         } catch (e: IllegalArgumentException) {
             problems += SheetProblem(line, e.message ?: "Couldn't read this line.")
         }

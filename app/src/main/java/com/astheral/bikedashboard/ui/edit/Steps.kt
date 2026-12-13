@@ -8,7 +8,7 @@ enum class Step(vararg val fields: Field) {
     DATE,
     WHERE,
     RM_PAID(Field.RM_PAID),
-    RATE(Field.RATE),
+    RATE(Field.RATE, Field.SGD_CHARGED),
     RM_CHARGED(Field.RM_CHARGED),
     MY_LITRES(Field.MY_LITRES),
     LEGACY_MY_COST(Field.LEGACY_MY_COST),
@@ -77,26 +77,13 @@ fun brandsFor(country: Country): Brands = when (country) {
 }
 
 /**
- * The fuel grades to offer, which depend on the country and brand (Shell Singapore sells
- * FuelSave 95 and V-Power, and no 92). With no brand, just the plain RON numbers.
+ * The fuel grades to offer in [country], by their RON number so every brand reads the same
+ * (Singapore pumps sell 92, 95 and 98; Malaysian ones 95, 97 and, at some stations, 100).
+ * Diesel isn't offered. Old mixed fill-ups have none.
  */
-fun gradesFor(country: Country, brand: String): List<String> = when (country) {
-    Country.SG -> when (brand) {
-        "Shell" -> listOf("FuelSave 95", "V-Power")
-        "Esso" -> listOf("Synergy 92", "Synergy 95", "Synergy 98")
-        "SPC" -> listOf("RON 92", "RON 95", "RON 98")
-        "Caltex" -> listOf("Techron 92", "Techron 95", "Platinum 98")
-        "Sinopec" -> listOf("RON 95", "RON 98", "X-Power")
-        else -> listOf("RON 92", "RON 95", "RON 98", "Premium")
-    }
-    Country.MY -> when (brand) {
-        "Petronas" -> listOf("Primax 95", "Primax 97")
-        "Shell" -> listOf("FuelSave 95", "V-Power 97")
-        "Petron" -> listOf("Blaze 95", "Blaze 97", "Blaze 100")
-        "Caltex" -> listOf("Techron 95", "Platinum 97")
-        "BHPetrol" -> listOf("Infiniti 95", "Infiniti 97")
-        else -> listOf("RON 95", "RON 97", "RON 100")
-    }
+fun gradesFor(country: Country): List<String> = when (country) {
+    Country.SG -> listOf("RON 92", "RON 95", "RON 98")
+    Country.MY -> listOf("RON 95", "RON 97", "RON 100")
     Country.MIXED -> emptyList()
 }
 
