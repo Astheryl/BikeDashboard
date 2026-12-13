@@ -46,7 +46,7 @@ MADE YOURS
 • Animated riding backgrounds, like a racetrack or rain on your visor.
 
 FREE, LIGHT AND PRIVATE
-• No sign-up, no ads, no payments and no tracking. The app doesn't even ask for internet access.
+• No sign-up, no ads, no payments and no tracking. It stays offline unless you turn on internet access to check for updates.
 • Everything stays on your phone. Back up to a file whenever you like, and restore it on a new phone.
 • Coming from a spreadsheet? Import your old fuel and servicing records.
 

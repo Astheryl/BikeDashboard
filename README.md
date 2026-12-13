@@ -8,8 +8,10 @@ into a full Android app.
 > by [Claude Code](https://claude.com/claude-code) (Anthropic's AI coding assistant), directed and
 > tested by the owner. Commits made this way carry a `Co-Authored-By: Claude` line.
 
-Everything stays on your phone. There's no account, no server, no ads and no tracking, and the app
-doesn't even ask for internet access. Your data only leaves the device when you export a backup yourself.
+Everything stays on your phone. There's no account, no server, no ads and no tracking. The app stays
+offline unless you switch on internet access under Settings > Privacy, which is only used to check for
+updates when you tap it, and never sends your data. Your data only leaves the
+device when you export a backup yourself.
 
 ## Download
 

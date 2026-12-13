@@ -67,6 +67,10 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Info
@@ -77,6 +81,7 @@ import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -86,6 +91,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -108,6 +115,13 @@ import com.astheral.bikedashboard.ui.components.GroupCard
 import com.astheral.bikedashboard.ui.components.GroupDivider
 import com.astheral.bikedashboard.ui.components.SectionHeader
 import com.astheral.bikedashboard.ui.components.SettingRow
+import com.astheral.bikedashboard.ui.components.AccentChip
+import com.astheral.bikedashboard.calc.LatestRelease
+import com.astheral.bikedashboard.calc.isNewerVersion
+import com.astheral.bikedashboard.data.fetchLatestRelease
+import com.astheral.bikedashboard.data.installedFromPlay
+import com.astheral.bikedashboard.data.openPlayStorePage
+import com.astheral.bikedashboard.data.openUrl
 import com.astheral.bikedashboard.ui.edit.parseNumber
 import com.astheral.bikedashboard.ui.profile.ProfileTitle
 import com.astheral.bikedashboard.ui.profile.icon
@@ -118,6 +132,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
@@ -131,6 +146,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val ideasUnlocked: StateFlow<Boolean> = settings.ideasUnlocked
     val legacyIconUnlocked: StateFlow<Boolean> = settings.legacyIconUnlocked
     fun unlockLegacyIcon() = settings.unlockLegacyIcon()
+
+    /** Privacy: whether the app may go online (only used by "Check for Updates"). */
+    val internetAllowed: StateFlow<Boolean> = settings.internetAllowed
+    fun setInternetAllowed(on: Boolean) = settings.setInternetAllowed(on)
 
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
@@ -212,6 +231,7 @@ fun SettingsScreen(
     val legacyIconUnlocked by viewModel.legacyIconUnlocked.collectAsState()
     val profile by viewModel.profile.collectAsState()
     val tripKm by viewModel.tripKm.collectAsState()
+    val internetAllowed by viewModel.internetAllowed.collectAsState()
     val exportMessage by viewModel.exportMessage.collectAsState()
     val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) viewModel.export(uri)
@@ -309,8 +329,11 @@ fun SettingsScreen(
             ) { Chevron() }
         }
 
+        SectionHeader(Icons.Filled.Shield, "Privacy")
+        GroupCard { PrivacyCard(internetAllowed, viewModel::setInternetAllowed) }
+
         SectionHeader(Icons.Filled.Info, "About")
-        GroupCard { AboutCard(ideasUnlocked, legacyIconUnlocked, onFound = viewModel::unlockIdeas, onFoundLegacyIcon = viewModel::unlockLegacyIcon, onOpenIdeas = onOpenIdeas, onOpenLogs = onOpenLogs, onOpenChangelog = onOpenChangelog) }
+        GroupCard { AboutCard(ideasUnlocked, legacyIconUnlocked, internetAllowed, viewModel::setInternetAllowed, onFound = viewModel::unlockIdeas, onFoundLegacyIcon = viewModel::unlockLegacyIcon, onOpenIdeas = onOpenIdeas, onOpenLogs = onOpenLogs, onOpenChangelog = onOpenChangelog) }
     }
 }
 
@@ -547,6 +570,8 @@ private fun TripKmField(saved: Double, onSave: (Double) -> Unit) {
 private fun AboutCard(
     ideasUnlocked: Boolean,
     legacyIconUnlocked: Boolean,
+    internetAllowed: Boolean,
+    onAllowInternet: (Boolean) -> Unit,
     onFound: () -> Unit,
     onFoundLegacyIcon: () -> Unit,
     onOpenIdeas: () -> Unit,
@@ -578,7 +603,158 @@ private fun AboutCard(
         SettingRow(Icons.Filled.BugReport, "Diagnostic Logs", "Crash reports to share when something breaks", onClick = onOpenLogs) { Chevron() }
     }
     GroupDivider()
+    UpdateRow(internetAllowed, onAllowInternet)
+    GroupDivider()
     SettingRow(Icons.Filled.History, "Changelog", "What's new in ${CHANGELOG.first().version}", onClick = onOpenChangelog) { Chevron() }
+}
+
+/** Where a check for updates has got to. */
+private sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val release: LatestRelease) : UpdateState
+    data object Failed : UpdateState
+}
+
+/**
+ * "Check for Updates": asks GitHub for the newest version, only when tapped. When there's a newer
+ * one, tapping again opens the download, or the Play Store page if the app came from Google Play
+ * (Play handles its own updates there).
+ */
+@Composable
+private fun UpdateRow(internetAllowed: Boolean, onAllowInternet: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = appVersionName()
+    val fromPlay = remember(context) { installedFromPlay(context) }
+    var state by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    var askToAllow by remember { mutableStateOf(false) }
+    // Switching internet off forgets any answer, so the row goes back to asking.
+    LaunchedEffect(internetAllowed) { if (!internetAllowed) state = UpdateState.Idle }
+
+    fun check() {
+        state = UpdateState.Checking
+        scope.launch {
+            state = try {
+                val latest = fetchLatestRelease(context)
+                if (isNewerVersion(latest.version, current)) UpdateState.Available(latest) else UpdateState.UpToDate
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UpdateState.Failed
+            }
+        }
+    }
+
+    val s = state
+    SettingRow(
+        Icons.Filled.SystemUpdate,
+        if (s is UpdateState.Available) "Update to ${s.release.version}" else "Check for Updates",
+        when (s) {
+            UpdateState.Idle -> if (internetAllowed) "Asks GitHub if there's a newer version" else "Internet access is off under Privacy. Tap to turn it on and check"
+            UpdateState.Checking -> "Checking…"
+            UpdateState.UpToDate -> "You have the latest version ($current)"
+            is UpdateState.Available -> if (fromPlay) "Tap to update in the Play Store" else "Tap to download the new APK"
+            UpdateState.Failed -> "Couldn't reach GitHub. Check your connection and tap to try again"
+        },
+        onClick = {
+            when (s) {
+                UpdateState.Checking -> Unit
+                is UpdateState.Available -> if (fromPlay) openPlayStorePage(context) else openUrl(context, s.release.apkUrl ?: s.release.pageUrl)
+                else -> if (internetAllowed) check() else askToAllow = true
+            }
+        },
+        iconTint = if (s is UpdateState.Available) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+    ) {
+        if (s is UpdateState.Checking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+        else if (s is UpdateState.Available) AccentChip("New")
+    }
+    if (askToAllow) {
+        AlertDialog(
+            onDismissRequest = { askToAllow = false },
+            title = { Text("Turn on internet access?") },
+            text = { Text(INTERNET_ON_TEXT.joinToString("\n\n") + "\n\nYou can turn it off again any time under Privacy.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askToAllow = false
+                    onAllowInternet(true)
+                    // The setting is saved straight away, so the check can run now.
+                    check()
+                }) { Text("Turn On and Check") }
+            },
+            dismissButton = { TextButton(onClick = { askToAllow = false }) { Text("Keep Offline") } },
+        )
+    }
+}
+
+/** What internet access lets the app do. Shown on the Privacy card and when asking to turn it on. */
+private val INTERNET_ON_TEXT = listOf(
+    "\"Check for Updates\" can ask GitHub for the newest version number, only when you tap it.",
+    "None of your fill-ups, bikes, servicing or settings are ever sent. Like any website, GitHub sees your IP address.",
+)
+
+/** What the app does with internet access off. */
+private val INTERNET_OFF_TEXT = listOf(
+    "The app never connects to the internet.",
+    "\"Check for Updates\" won't work. Everything else works the same.",
+)
+
+/**
+ * Privacy: the internet access switch, and what each position lets the app do. The side that's
+ * in effect now is highlighted.
+ */
+@Composable
+private fun PrivacyCard(internetAllowed: Boolean, onChange: (Boolean) -> Unit) {
+    SettingRow(
+        if (internetAllowed) Icons.Filled.Public else Icons.Filled.PublicOff,
+        "Internet Access",
+        if (internetAllowed) "On, only for checking for updates" else "Off. The app stays fully offline",
+        onClick = { onChange(!internetAllowed) },
+    ) {
+        Switch(checked = internetAllowed, onCheckedChange = onChange)
+    }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PermissionEffect("When on", INTERNET_ON_TEXT, active = internetAllowed)
+        PermissionEffect("When off", INTERNET_OFF_TEXT, active = !internetAllowed)
+        Text(
+            "Android lists \"Internet\" in the app's permissions either way, because it's granted when the app is installed. This switch is what stops the app using it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+/** One side of a privacy switch: what it lets the app do. The side in effect now is highlighted. */
+@Composable
+private fun PermissionEffect(title: String, lines: List<String>, active: Boolean) {
+    val shape = RoundedCornerShape(18.dp)
+    val accent = MaterialTheme.colorScheme.tertiary
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (active) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f))
+            .border(1.dp, if (active) accent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (active) AccentChip("Now")
+        }
+        lines.forEach { line ->
+            Row {
+                Text("•  ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 private const val SECRET_TAPS = 7

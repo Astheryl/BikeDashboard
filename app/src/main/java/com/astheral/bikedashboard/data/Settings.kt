@@ -107,6 +107,20 @@ class Settings private constructor(context: Context) {
         _greetings.value = on
     }
 
+    private val _internetAllowed = MutableStateFlow(prefs.getBoolean(KEY_INTERNET_ALLOWED, false))
+
+    /**
+     * Privacy: whether the app may go online at all. Off by default, so the app stays offline until
+     * you turn it on. Android grants the internet permission at install, so this switch is what
+     * stops the app using it ([fetchLatestRelease] checks it before connecting).
+     */
+    val internetAllowed: StateFlow<Boolean> = _internetAllowed.asStateFlow()
+
+    fun setInternetAllowed(on: Boolean) {
+        prefs.edit().putBoolean(KEY_INTERNET_ALLOWED, on).apply()
+        _internetAllowed.value = on
+    }
+
     private val _rateFromSgd = MutableStateFlow(prefs.getBoolean(KEY_RATE_FROM_SGD, false))
 
     /**
@@ -423,6 +437,7 @@ class Settings private constructor(context: Context) {
         _legacyIconUnlocked.value = prefs.getBoolean(KEY_LEGACY_ICON_UNLOCKED, false)
         _greetings.value = prefs.getBoolean(KEY_GREETINGS, true)
         _rateFromSgd.value = prefs.getBoolean(KEY_RATE_FROM_SGD, false)
+        _internetAllowed.value = prefs.getBoolean(KEY_INTERNET_ALLOWED, false)
         _units.value = loadUnits()
         _dashboardCards.value = CardLayout.parse(prefs.getString(KEY_DASHBOARD_CARDS, null))
         _dashboardCardsTipSeen.value = prefs.getBoolean(KEY_DASHBOARD_CARDS_TIP_SEEN, false)
@@ -449,6 +464,7 @@ class Settings private constructor(context: Context) {
         private const val KEY_LEGACY_ICON_UNLOCKED = "legacy_icon_unlocked"
         private const val KEY_GREETINGS = "greetings"
         private const val KEY_RATE_FROM_SGD = "rate_from_sgd"
+        private const val KEY_INTERNET_ALLOWED = "internet_allowed"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_PURE_BLACK = "pure_black"
         private const val KEY_WALLPAPER = "wallpaper_colors"

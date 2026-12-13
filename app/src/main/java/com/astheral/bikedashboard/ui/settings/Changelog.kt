@@ -10,6 +10,14 @@ data class Release(val version: String, val date: LocalDate, val changes: List<S
 /** Major changes in each version, newest first, as short phrases. Add an entry with every version you share. */
 val CHANGELOG = listOf(
     Release(
+        version = "1.0.7",
+        date = LocalDate.of(2026, 12, 13),
+        changes = listOf(
+            "Check for Updates in Settings: see if there's a newer version, and download it",
+            "New Privacy setting: internet access is off until you turn it on, and it shows exactly what each setting allows",
+        ),
+    ),
+    Release(
         version = "1.0.6",
         date = LocalDate.of(2026, 12, 13),
         changes = listOf(

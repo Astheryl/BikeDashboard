@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 17 November 2026_
+_Last updated: 13 December 2026_
 
 Bike Dashboard is a fuel and servicing tracker for motorbikes. This policy explains what happens to your
 data when you use it.
@@ -8,8 +8,9 @@ data when you use it.
 ## The short version
 
 **Bike Dashboard doesn't collect, send or share any of your data.** Everything you enter stays on your
-phone. The app has no account, no ads, no analytics and no tracking, and it doesn't ask for internet
-access.
+phone. The app has no account, no ads, no analytics and no tracking. It stays offline unless you turn on
+"Internet Access" under Settings > Privacy, and even then it only goes online when you tap "Check for
+Updates", to ask GitHub for the newest version number.
 
 ## What the app stores
 
@@ -37,6 +38,10 @@ service's own privacy policy.
 
 - **Notifications:** to remind you when a service or paperwork renewal is due.
 - **Run at startup:** to set your reminders again after the phone restarts.
+- **Internet:** only for "Check for Updates" in Settings, and only when you tap it. It's off until you
+  turn on "Internet Access" under Settings > Privacy, which shows what each setting allows. When on, the
+  app asks GitHub for the latest release of Bike Dashboard. None of your data is sent; like any website, GitHub sees your
+  IP address when you connect (see GitHub's own privacy statement).
 
 If you turn on the parallax effect for animated backgrounds, the app reads your phone's motion sensor to
 shift the background as you tilt the phone. This needs no permission, is used only while the app is
